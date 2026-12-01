@@ -15,14 +15,25 @@ concurrency:
 jobs:
   build-and-deploy:
     # 使用 CentOS 7.9 虚拟机上的 self-hosted runner（deploy 用户）
+    # 注意：CentOS 7 glibc 2.17 无法运行 runner 内置 node24，
+    # 因此全部步骤均为纯 shell，不使用 actions/checkout 等官方 Action
     runs-on: self-hosted
     timeout-minutes: 30
     env:
       DEST_BASE: /srv/cicd-demo
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Download source tarball (replaces actions/checkout)
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE"
+          cd "$GITHUB_WORKSPACE"
+          curl -fsSL "https://github.com/${GITHUB_REPOSITORY}/archive/${GITHUB_SHA}.tar.gz" -o src.tar.gz
+          tar xzf src.tar.gz --strip-components=1 -C "$GITHUB_WORKSPACE"
+          rm -f src.tar.gz
+          ls -la "$GITHUB_WORKSPACE"
+          test -f apps/backend/package.json
+          test -f apps/frontend/package.json
 
       - name: Show Node version
         run: node -v && npm -v
@@ -47,9 +58,9 @@ jobs:
         run: |
           DEST="$DEST_BASE/releases/${GITHUB_SHA}"
           mkdir -p "$DEST/frontend" "$DEST/backend/dist"
-          cp -r apps/frontend/dist/. "$DEST/frontend/"
-          cp -r apps/backend/dist/. "$DEST/backend/dist/"
-          cp apps/backend/package.json apps/backend/package-lock.json "$DEST/backend/"
+          cp -r "$GITHUB_WORKSPACE/apps/frontend/dist/." "$DEST/frontend/"
+          cp -r "$GITHUB_WORKSPACE/apps/backend/dist/." "$DEST/backend/dist/"
+          cp "$GITHUB_WORKSPACE/apps/backend/package.json" "$GITHUB_WORKSPACE/apps/backend/package-lock.json" "$DEST/backend/"
 
       - name: Activate release, check health, rollback if needed
         run: |
